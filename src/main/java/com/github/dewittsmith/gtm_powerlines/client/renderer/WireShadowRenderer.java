@@ -4,6 +4,7 @@ import net.minecraft.client.Minecraft;
 import net.minecraft.client.renderer.LightTexture;
 import net.minecraft.client.renderer.MultiBufferSource;
 import net.minecraft.core.BlockPos;
+import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.ChunkPos;
 import net.minecraft.world.phys.Vec3;
 
@@ -13,6 +14,7 @@ import com.github.dewittsmith.gtm_powerlines.graph.PowerlineGraph;
 import com.github.dewittsmith.gtm_powerlines.wire.ClientWires;
 import com.github.dewittsmith.gtm_powerlines.wire.WireAttachment;
 import com.github.dewittsmith.gtm_powerlines.wire.WireGeometry;
+import com.github.dewittsmith.gtm_powerlines.wire.WireStats;
 import com.mojang.blaze3d.vertex.PoseStack;
 import it.unimi.dsi.fastutil.objects.ReferenceOpenHashSet;
 import org.joml.Matrix4f;
@@ -76,14 +78,16 @@ public final class WireShadowRenderer {
         }
 
         var player = mc.player;
-        var attachment = player == null ? null : WireAttachment.get(player);
+        var stack = player == null ? ItemStack.EMPTY : WirePreviewEvents.heldWire(player);
+        var attachment = WireAttachment.get(stack);
         if (attachment != null && attachment.dimension().equals(level.dimension()) &&
-                (player.getMainHandItem().is(attachment.wire()) || player.getOffhandItem().is(attachment.wire())) &&
                 level.getBlockEntity(attachment.pos()) instanceof PowerlineInsulatorBlockEntity) {
-            var start = WireGeometry.getAttachmentPoint(level, attachment.pos(), attachment.stats());
-            var end = player.getRopeHoldPosition(mc.getPartialTick());
-            PowerlineWireRenderer.renderBillboard(modelView, buffers, start, end, packedLight, light,
-                    attachment.stats());
+            var stats = WireStats.of(stack.getItem()).orElse(null);
+            if (stats != null) {
+                var start = WireGeometry.getAttachmentPoint(level, attachment.pos(), stats);
+                var end = player.getRopeHoldPosition(mc.getPartialTick());
+                PowerlineWireRenderer.renderBillboard(modelView, buffers, start, end, packedLight, light, stats);
+            }
         }
 
         modelView.popPose();

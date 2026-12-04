@@ -14,7 +14,7 @@ import java.util.Optional;
 
 public final class Net {
 
-    private static final String PROTOCOL = "7";
+    private static final String PROTOCOL = "8";
 
     public static final SimpleChannel CHANNEL = NetworkRegistry.newSimpleChannel(
             ResourceLocation.fromNamespaceAndPath(GTMPowerlines.MOD_ID, "main"),
@@ -45,9 +45,6 @@ public final class Net {
                 Optional.of(NetworkDirection.PLAY_TO_CLIENT));
         CHANNEL.registerMessage(id++, MultimeterPathPacket.class,
                 MultimeterPathPacket::encode, MultimeterPathPacket::decode, MultimeterPathPacket::handle,
-                Optional.of(NetworkDirection.PLAY_TO_CLIENT));
-        CHANNEL.registerMessage(id++, WireAttachmentPacket.class,
-                WireAttachmentPacket::encode, WireAttachmentPacket::decode, WireAttachmentPacket::handle,
                 Optional.of(NetworkDirection.PLAY_TO_CLIENT));
     }
 

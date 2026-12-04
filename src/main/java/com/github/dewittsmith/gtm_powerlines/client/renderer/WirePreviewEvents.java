@@ -10,6 +10,7 @@ import net.minecraft.client.renderer.RenderType;
 import net.minecraft.client.renderer.texture.TextureAtlas;
 import net.minecraft.core.BlockPos;
 import net.minecraft.resources.ResourceLocation;
+import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.BlockHitResult;
@@ -70,19 +71,21 @@ public class WirePreviewEvents {
     }
 
     private static void renderDraggingWire(RenderLevelStageEvent event, Minecraft mc, LocalPlayer player, Level level) {
-        var attachment = WireAttachment.get(player);
+        var stack = heldWire(player);
+        var attachment = WireAttachment.get(stack);
         if (attachment == null || !attachment.dimension().equals(level.dimension())) return;
-        if (!player.getMainHandItem().is(attachment.wire()) && !player.getOffhandItem().is(attachment.wire())) return;
+        var wireInfo = WireStats.of(stack.getItem()).orElse(null);
+        if (wireInfo == null) return;
         if (!(level.getBlockEntity(attachment.pos()) instanceof PowerlineInsulatorBlockEntity)) return;
 
-        var start = WireGeometry.getAttachmentPoint(level, attachment.pos(), attachment.stats());
+        var start = WireGeometry.getAttachmentPoint(level, attachment.pos(), wireInfo);
         var cameraPos = event.getCamera().getPosition();
 
         if (mc.hitResult instanceof BlockHitResult blockHit && blockHit.getType() == HitResult.Type.BLOCK &&
                 !blockHit.getBlockPos().equals(attachment.pos()) &&
                 level.getBlockEntity(blockHit.getBlockPos()) instanceof PowerlineInsulatorBlockEntity) {
-            var target = WireGeometry.getAttachmentPoint(level, blockHit.getBlockPos(), attachment.stats());
-            renderConnectionPreview(event, mc, level, start, target, attachment.stats());
+            var target = WireGeometry.getAttachmentPoint(level, blockHit.getBlockPos(), wireInfo);
+            renderConnectionPreview(event, mc, level, start, target, wireInfo);
             return;
         }
 
@@ -94,7 +97,6 @@ public class WirePreviewEvents {
         poseStack.pushPose();
         poseStack.translate(-cameraPos.x, -cameraPos.y, -cameraPos.z);
 
-        var wireInfo = attachment.stats();
         var light = LevelRenderer.getLightColor(level, BlockPos.containing(end));
 
         if (GTMPowerlinesConfig.INSTANCE.rendering.useFlatWires)
@@ -105,6 +107,11 @@ public class WirePreviewEvents {
 
         poseStack.popPose();
         bufferSource.endBatch(PowerlineWireRenderer.wireRenderType());
+    }
+
+    static ItemStack heldWire(LocalPlayer player) {
+        var mainHand = player.getMainHandItem();
+        return WireStats.of(mainHand.getItem()).isPresent() ? mainHand : player.getOffhandItem();
     }
 
     private static void renderWireTarget(RenderLevelStageEvent event, Minecraft mc, LocalPlayer player) {

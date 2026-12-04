@@ -5,15 +5,11 @@ import com.gregtechceu.gtceu.api.GTValues;
 import net.minecraft.network.chat.Component;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.util.Mth;
-import net.minecraft.world.InteractionHand;
 import net.minecraft.world.InteractionResult;
-import net.minecraft.world.entity.EquipmentSlot;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.BlockItem;
-import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.context.BlockPlaceContext;
-import net.minecraftforge.event.entity.living.LivingEquipmentChangeEvent;
 import net.minecraftforge.event.entity.player.PlayerInteractEvent;
 import net.minecraftforge.eventbus.api.SubscribeEvent;
 import net.minecraftforge.fml.common.Mod;
@@ -32,65 +28,35 @@ import com.github.dewittsmith.gtm_powerlines.wire.WireGeometry;
 import com.github.dewittsmith.gtm_powerlines.wire.WireObstruction;
 import com.github.dewittsmith.gtm_powerlines.wire.WireStats;
 
-import java.util.HashMap;
 import java.util.List;
-import java.util.Map;
-import java.util.UUID;
 
 import javax.annotation.Nullable;
 
 @Mod.EventBusSubscriber(modid = GTMPowerlines.MOD_ID)
 public class PowerlineWireEvents {
 
-    private static final Map<UUID, Long> PLAYER_TICKS = new HashMap<>();
-
     @SubscribeEvent
     public static void onRightClickBlock(PlayerInteractEvent.RightClickBlock event) {
-        var level = event.getLevel();
-        if (level.isClientSide()) return;
-
         var player = event.getEntity();
-        var attach = WireAttachment.get(player);
-        var dragging = attach != null && attach.dimension().equals(level.dimension());
-
-        InteractionHand hand;
-        if (dragging) {
-            hand = handHolding(player, attach.wire());
-            if (hand == null) return;
-        } else {
-            hand = event.getHand();
-            if (WireStats.of(event.getItemStack().getItem()).isEmpty()) return;
-        }
-        var held = player.getItemInHand(hand);
-        var wireItem = held.getItem();
-        var wireInfo = WireStats.of(wireItem).orElse(null);
+        if (player.isSpectator()) return;
+        var held = event.getItemStack();
+        var wireInfo = WireStats.of(held.getItem()).orElse(null);
         if (wireInfo == null) return;
 
-        var time = level.getGameTime();
-        var lastTime = PLAYER_TICKS.put(player.getUUID(), time);
-        if (lastTime != null && lastTime == time) {
-            if (dragging) finish(event);
-            return;
-        }
-
+        var level = event.getLevel();
+        var attach = WireAttachment.get(held);
         var pos = event.getPos();
         var clickedBe = level.getBlockEntity(pos) instanceof PowerlineInsulatorBlockEntity be ? be : null;
+        if (attach == null && clickedBe == null) return;
 
-        if (clickedBe == null) {
-            if (dragging) {
-                if (!placeInsulatorAndConnect(event, player, hand, held, wireInfo, attach)) {
-                    WireAttachment.clear(player);
-                    message(player, "message.gtm_powerlines.wire.cancelled");
-                }
-                finish(event);
-            }
-            return;
-        }
+        finish(event);
+        if (level.isClientSide()) return;
 
-        if (!dragging) {
+        if (attach != null && player.isShiftKeyDown()) {
+            cancelSelection(player, held);
+        } else if (attach == null) {
             if (!clickedBe.hasConnectionCapacity()) {
                 message(player, "message.gtm_powerlines.wire.too_many_connections");
-                finish(event);
                 return;
             }
 
@@ -98,48 +64,42 @@ public class PowerlineWireEvents {
             if (tier != -1 && wireInfo.tier() != -1 && tier != wireInfo.tier()) {
                 message(player, "message.gtm_powerlines.wire.incompatible_tier", GTValues.VNF[tier],
                         GTValues.VNF[wireInfo.tier()]);
-                finish(event);
                 return;
             }
 
-            WireAttachment.set(player, level, pos, wireItem, wireInfo);
+            WireAttachment.set(held, level, pos);
             message(player, "message.gtm_powerlines.wire.attached_click_another");
-            finish(event);
-            return;
+        } else if (!attach.dimension().equals(level.dimension())) {
+            message(player, "message.gtm_powerlines.wire.start_other_dimension");
+        } else if (clickedBe == null) {
+            placeInsulatorAndConnect(event, player, held, wireInfo, attach);
+        } else if (attach.pos().equals(pos)) {
+            message(player, "message.gtm_powerlines.wire.same_block_selected");
+        } else {
+            tryConnect(player, attach, clickedBe, held, wireInfo);
         }
-
-        if (attach.pos().equals(pos)) {
-            WireAttachment.clear(player);
-            message(player, "message.gtm_powerlines.wire.cancelled");
-            finish(event);
-            return;
-        }
-
-        tryConnect(player, attach, clickedBe, held, wireInfo);
-        finish(event);
     }
 
-    private static boolean placeInsulatorAndConnect(PlayerInteractEvent.RightClickBlock event, Player player,
-                                                    InteractionHand wireHand, ItemStack held, WireStats wireInfo,
-                                                    WireAttachment.Attach attach) {
+    private static void placeInsulatorAndConnect(PlayerInteractEvent.RightClickBlock event, Player player,
+                                                 ItemStack held, WireStats wireInfo, WireAttachment attach) {
         var insulatorItem = GTMPowerlinesRegistries.INSULATOR.get().asItem();
         var stack = findInsulator(player);
         if (stack == null) {
-            if (!player.getAbilities().instabuild) return false;
+            if (!player.getAbilities().instabuild) return;
             stack = new ItemStack(insulatorItem);
         }
-        if (!(insulatorItem instanceof BlockItem blockItem)) return false;
+        if (!(insulatorItem instanceof BlockItem blockItem)) return;
 
-        var context = new BlockPlaceContext(player, wireHand, stack, event.getHitVec());
+        var context = new BlockPlaceContext(player, event.getHand(), stack, event.getHitVec());
         var result = blockItem.place(context);
         if (!result.consumesAction()) {
             message(player, "message.gtm_powerlines.wire.cannot_place_insulator");
-            return true;
+            return;
         }
 
         var level = event.getLevel();
         var placedPos = context.getClickedPos();
-        if (!(level.getBlockEntity(placedPos) instanceof PowerlineInsulatorBlockEntity placed)) return true;
+        if (!(level.getBlockEntity(placedPos) instanceof PowerlineInsulatorBlockEntity placed)) return;
 
         if (!tryConnect(player, attach, placed, held, wireInfo)) {
             level.removeBlock(placedPos, false);
@@ -147,7 +107,6 @@ public class PowerlineWireEvents {
                 player.getInventory().placeItemBackInInventory(new ItemStack(insulatorItem));
             }
         }
-        return true;
     }
 
     private static @Nullable ItemStack findInsulator(Player player) {
@@ -158,7 +117,7 @@ public class PowerlineWireEvents {
         return null;
     }
 
-    private static boolean tryConnect(Player player, WireAttachment.Attach attach,
+    private static boolean tryConnect(Player player, WireAttachment attach,
                                       PowerlineInsulatorBlockEntity clickedBe, ItemStack held, WireStats wireInfo) {
         var level = clickedBe.getLevel();
         var pos = clickedBe.getBlockPos();
@@ -166,9 +125,9 @@ public class PowerlineWireEvents {
         var wire = ForgeRegistries.ITEMS.getKey(wireItem);
         if (level == null) return false;
 
-        if (!(level.getBlockEntity(attach.pos()) instanceof PowerlineInsulatorBlockEntity fromBe)) {
-            WireAttachment.clear(player);
-            message(player, "message.gtm_powerlines.wire.start_insulator_gone");
+        if (!level.hasChunkAt(attach.pos()) ||
+                !(level.getBlockEntity(attach.pos()) instanceof PowerlineInsulatorBlockEntity fromBe)) {
+            message(player, "message.gtm_powerlines.wire.start_unavailable");
             return false;
         }
 
@@ -183,7 +142,7 @@ public class PowerlineWireEvents {
                 return false;
             }
 
-            WireAttachment.set(player, level, pos, wireItem, wireInfo);
+            WireAttachment.set(held, level, pos);
             message(player, "message.gtm_powerlines.wire.attached_click_another");
             return true;
         }
@@ -224,9 +183,7 @@ public class PowerlineWireEvents {
             case SUCCESS -> {
                 ItemUtils.consume(player, held, count);
 
-                if (clickedBe.hasConnectionCapacity())
-                    WireAttachment.set(player, level, pos, wireItem, wireInfo);
-                else WireAttachment.clear(player);
+                if (!held.isEmpty()) WireAttachment.set(held, level, pos);
                 message(player, "message.gtm_powerlines.wire.connected");
                 return true;
             }
@@ -239,39 +196,22 @@ public class PowerlineWireEvents {
         return false;
     }
 
-    private static @Nullable InteractionHand handHolding(Player player, Item wire) {
-        if (player.getMainHandItem().is(wire)) return InteractionHand.MAIN_HAND;
-        if (player.getOffhandItem().is(wire)) return InteractionHand.OFF_HAND;
-        return null;
-    }
-
     @SubscribeEvent
     public static void onRightClickAir(PlayerInteractEvent.RightClickItem event) {
-        var level = event.getLevel();
-        if (level.isClientSide()) return;
-
         var player = event.getEntity();
-        var attach = WireAttachment.get(player);
-        if (attach == null || !event.getItemStack().is(attach.wire())) return;
+        var held = event.getItemStack();
+        if (player.isSpectator() || !player.isShiftKeyDown() ||
+                WireAttachment.get(held) == null || WireStats.of(held.getItem()).isEmpty())
+            return;
 
-        var time = level.getGameTime();
-        var lastTime = PLAYER_TICKS.put(player.getUUID(), time);
-        if (lastTime != null && lastTime == time) return;
-
-        WireAttachment.clear(player);
-        message(player, "message.gtm_powerlines.wire.cancelled");
+        if (!event.getLevel().isClientSide()) cancelSelection(player, held);
+        event.setCanceled(true);
+        event.setCancellationResult(InteractionResult.SUCCESS);
     }
 
-    @SubscribeEvent
-    public static void onEquipmentChange(LivingEquipmentChangeEvent event) {
-        if (!(event.getEntity() instanceof ServerPlayer player)) return;
-        if (event.getSlot() != EquipmentSlot.MAINHAND && event.getSlot() != EquipmentSlot.OFFHAND) return;
-
-        var attach = WireAttachment.get(player);
-        if (attach == null || handHolding(player, attach.wire()) != null) return;
-
-        WireAttachment.clear(player);
-        player.displayClientMessage(Component.translatable("message.gtm_powerlines.wire.cancelled"), true);
+    private static void cancelSelection(Player player, ItemStack stack) {
+        WireAttachment.clear(stack);
+        message(player, "message.gtm_powerlines.wire.cancelled");
     }
 
     private static void message(Player p, String key, Object... args) {

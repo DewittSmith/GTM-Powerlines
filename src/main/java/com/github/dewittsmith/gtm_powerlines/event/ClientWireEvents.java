@@ -37,7 +37,6 @@ public final class ClientWireEvents {
     @SubscribeEvent
     public static void onLogout(ClientPlayerNetworkEvent.LoggingOut e) {
         ClientWires.clear();
-        WireAttachment.setClient(null);
         MultimeterHighlight.clear();
         ObstructionHighlight.clear();
         ClientWireStats.clear();
