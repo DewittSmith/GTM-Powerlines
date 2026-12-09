@@ -5,6 +5,7 @@ import net.minecraft.core.Direction;
 import net.minecraft.util.Mth;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.entity.BlockEntity;
+import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
 
 import com.github.dewittsmith.gtm_powerlines.block.PowerlineInsulatorBlock;
@@ -61,6 +62,19 @@ public final class WireGeometry {
                 b.x - a.x,
                 b.y - a.y - 4.0 * sag * (1.0 - 2.0 * t),
                 b.z - a.z).normalize();
+    }
+
+    public static boolean intersects(Vec3 start, Vec3 end, double sag, AABB bounds) {
+        var samples = samples(length(start, end, sag));
+        var previous = start;
+        if (bounds.contains(previous)) return true;
+
+        for (var i = 1; i <= Mth.ceil(samples); i++) {
+            var next = sample(start, end, Math.min(1.0, i / (double) samples), sag);
+            if (bounds.contains(next) || bounds.clip(previous, next).isPresent()) return true;
+            previous = next;
+        }
+        return false;
     }
 
     public static Vec3 getAttachmentPoint(BlockEntity be, WireStats wire) {
