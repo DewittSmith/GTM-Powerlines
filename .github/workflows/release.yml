@@ -137,6 +137,9 @@ jobs:
       - name: Create GitHub Release
         uses: softprops/action-gh-release@v3
         with:
+          # GitHub requires Workflows: write when the release target changes workflow
+          # files relative to the default branch. The built-in token cannot grant it.
+          token: ${{ secrets.RELEASE_TOKEN || github.token }}
           tag_name: ${{ steps.meta.outputs.tag }}
           name: GTM Powerlines ${{ steps.meta.outputs.version }} (MC ${{ steps.meta.outputs.mc }}, GTCEu ${{ steps.meta.outputs.gt }})
           target_commitish: ${{ steps.meta.outputs.commit }}
