@@ -3,6 +3,7 @@ package com.github.dewittsmith.gtm_powerlines.graph;
 import com.gregtechceu.gtceu.api.item.MaterialPipeBlockItem;
 import com.gregtechceu.gtceu.common.block.CableBlock;
 import com.gregtechceu.gtceu.common.blockentity.CableBlockEntity;
+import com.gregtechceu.gtceu.common.data.GTDamageTypes;
 import com.gregtechceu.gtceu.common.data.GTMaterialBlocks;
 import com.gregtechceu.gtceu.common.pipelike.cable.AveragingPerTickCounter;
 import com.gregtechceu.gtceu.common.pipelike.cable.Insulation;
@@ -19,7 +20,9 @@ import net.minecraft.nbt.Tag;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.util.Mth;
+import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.level.saveddata.SavedData;
+import net.minecraft.world.phys.AABB;
 import net.minecraftforge.registries.ForgeRegistries;
 
 import com.github.dewittsmith.gtm_powerlines.network.Net;
@@ -45,6 +48,7 @@ public class PowerlineNetwork extends SavedData {
     private final Map<PowerlineGraph.Edge, AveragingPerTickCounter> amperageCounters = new HashMap<>();
     private final Map<PowerlineGraph.Edge, AveragingPerTickCounter> energyCounters = new HashMap<>();
     private final Map<PowerlineGraph.Edge, long[]> voltages = new HashMap<>();
+    private Map<PowerlineGraph.Edge, Long> shockVoltages = new HashMap<>();
     private final Map<PowerlineGraph.Edge, WireHeat> heat = new HashMap<>();
     private boolean heatTicking;
 
@@ -192,8 +196,40 @@ public class PowerlineNetwork extends SavedData {
                 seen[1] = 0;
             }
             seen[1] = Math.max(seen[1], voltage);
+            if (!edge.stats().insulation().isCable() && edge.stats().props().getLossPerBlock() > 0) {
+                shockVoltages.merge(edge, (long) voltageTraveled, Math::max);
+            }
             energyCounters.computeIfAbsent(edge, unused -> new AveragingPerTickCounter())
                     .increment(level, (long) voltageTraveled * amps);
+        }
+    }
+
+    public void tickShocks() {
+        if (shockVoltages.isEmpty()) return;
+
+        // Damage events can trigger more transfers or change the graph.
+        var liveWires = shockVoltages;
+        shockVoltages = new HashMap<>();
+        for (var entry : liveWires.entrySet()) {
+            var recorded = entry.getKey();
+            var edge = graph.getEdge(recorded.a(), recorded.b()).orElse(null);
+            if (edge == null || !edge.wire().equals(recorded.wire())) continue;
+
+            var amperage = getAverageAmperage(edge);
+            var voltage = entry.getValue();
+            if (amperage <= 0 || voltage <= 0) continue;
+
+            var start = WireGeometry.getAttachmentPoint(edge.a(), edge.dirA(), edge.stats());
+            var end = WireGeometry.getAttachmentPoint(edge.b(), edge.dirB(), edge.stats());
+            var sag = WireGeometry.sag(start, end);
+            var halfWidth = WireGeometry.pixelSize(edge.stats()) / 32.0;
+            var bounds = new AABB(start, end).expandTowards(0, -sag, 0).inflate(halfWidth);
+            var damage = (float) ((GTUtil.getTierByVoltage(voltage) + 1) * amperage * 4);
+            for (var entity : level.getEntitiesOfClass(LivingEntity.class, bounds)) {
+                if (WireGeometry.intersects(start, end, sag, entity.getBoundingBox().inflate(halfWidth))) {
+                    entity.hurt(GTDamageTypes.ELECTRIC.source(level), damage);
+                }
+            }
         }
     }
 
@@ -365,6 +401,7 @@ public class PowerlineNetwork extends SavedData {
         amperageCounters.remove(edge);
         energyCounters.remove(edge);
         voltages.remove(edge);
+        shockVoltages.remove(edge);
         onChanged(new WireDeltaPacket(WireDeltaPacket.Op.REMOVE, edge));
     }
 

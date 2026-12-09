@@ -5,6 +5,7 @@
   "compatibilityLevel": "JAVA_17",
   "refmap": "mixins.gtm_powerlines.refmap.json",
   "client": [
+    "ItemStackMixin",
     "gtceu.CoilBlockMixin",
     "oculus.ShadowRendererMixin"
   ],

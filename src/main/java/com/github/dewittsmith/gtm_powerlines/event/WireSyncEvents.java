@@ -9,7 +9,6 @@ import com.github.dewittsmith.gtm_powerlines.GTMPowerlines;
 import com.github.dewittsmith.gtm_powerlines.graph.PowerlineNetwork;
 import com.github.dewittsmith.gtm_powerlines.network.Net;
 import com.github.dewittsmith.gtm_powerlines.network.WireFullSyncPacket;
-import com.github.dewittsmith.gtm_powerlines.wire.WireAttachment;
 
 import java.util.List;
 
@@ -31,15 +30,7 @@ public final class WireSyncEvents {
         if (e.getEntity() instanceof ServerPlayer p) fullSync(p);
     }
 
-    @SubscribeEvent
-    public static void onLogout(PlayerEvent.PlayerLoggedOutEvent e) {
-        if (e.getEntity() instanceof ServerPlayer p) {
-            WireAttachment.clear(p);
-        }
-    }
-
     private static void fullSync(ServerPlayer p) {
-        WireAttachment.clear(p);
         var network = PowerlineNetwork.get(p.serverLevel());
         Net.sendToPlayer(p, new WireFullSyncPacket(List.copyOf(network.getGraph().all())));
     }

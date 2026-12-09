@@ -1,55 +1,71 @@
 name: Build and Release
 
-# Branch name format: release/mc<minecraft version>-gt<gtceu version>-<addon version>
-# e.g. release/mc1.20.1-gt7.5.3-1.0.0
 on:
   push:
-    branches:
-      - 'release/mc*-gt*-*'
+    tags:
+      - 'v[0-9]+.[0-9]+.[0-9]+/mc*-gt*'
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: 'Existing tag to release on GitHub (optional when dispatching by ref)'
+        type: string
 
 permissions:
   contents: write
 
 concurrency:
-  group: release-${{ github.ref_name }}
+  group: release-${{ inputs.tag || github.ref_name }}
   cancel-in-progress: false
 
 jobs:
   release:
+    if: github.event_name != 'push' || !github.event.deleted
     runs-on: ubuntu-latest
 
     steps:
       - name: Checkout repository
         uses: actions/checkout@v7
         with:
+          ref: ${{ inputs.tag && format('refs/tags/{0}', inputs.tag) || github.sha }}
           fetch-depth: 0 # full history and tags for the changelog
 
       - name: Parse and check version
         id: meta
         shell: bash
+        env:
+          REQUESTED_TAG: ${{ inputs.tag }}
         run: |
-          if [[ ! "$GITHUB_REF_NAME" =~ ^release/mc([^-]+)-gt([^-]+)-(.+)$ ]]; then
-            echo "::error::Branch '$GITHUB_REF_NAME' does not match release/mc<mc>-gt<gtceu>-<version>"
+          prop() { grep -E "^$1=" gradle.properties | cut -d= -f2- | tr -d '\r'; }
+          tag_pattern='^v([0-9]+\.[0-9]+\.[0-9]+(-dev\.[0-9]+)?)/mc([0-9A-Za-z.]+)-gt([0-9A-Za-z.]+)$'
+          tag="$REQUESTED_TAG"
+          if [[ "$GITHUB_REF_TYPE" == tag && -z "$tag" ]]; then
+            tag="$GITHUB_REF_NAME"
+          fi
+          if [[ -z "$tag" ]]; then
+            if [[ "$GITHUB_EVENT_NAME" != workflow_dispatch ||
+                  ! "$GITHUB_REF_NAME" =~ ^develop/mc([0-9A-Za-z.]+)-gt([0-9A-Za-z.]+)$ ]]; then
+              echo "::error::Dispatch from a develop/mc<mc>-gt<gtceu> branch or specify an existing release tag."
+              exit 1
+            fi
+            tag="v$(prop mod_version)-dev.$GITHUB_RUN_ID/${GITHUB_REF_NAME#develop/}"
+          fi
+          if [[ ! "$tag" =~ $tag_pattern ]]; then
+            echo "::error::Expected a tag in the form v1.0.0/mc1.20.1-gt7.5.3 or v1.0.0-dev.1/mc1.20.1-gt7.5.3."
             exit 1
           fi
-          MC="${BASH_REMATCH[1]}"
-          GT="${BASH_REMATCH[2]}"
-          VERSION="${BASH_REMATCH[3]}"
-          FULL="${GITHUB_REF_NAME#release/}"
-
-          prop() { grep -E "^$1=" gradle.properties | cut -d= -f2- | tr -d '\r'; }
+          VERSION="${BASH_REMATCH[1]}"
+          PRERELEASE=false
+          if [[ -n "${BASH_REMATCH[2]}" ]]; then
+            PRERELEASE=true
+          fi
+          MC="${BASH_REMATCH[3]}"
+          GT="${BASH_REMATCH[4]}"
           if [[ "$MC" != "$(prop minecraft_version)" ]]; then
-            echo "::error::Branch says Minecraft $MC, gradle.properties says $(prop minecraft_version)"
+            echo "::error::Tag says Minecraft $MC, gradle.properties says $(prop minecraft_version)"
             exit 1
           fi
           if [[ "$GT" != "$(prop gtceu_version)" ]]; then
-            echo "::error::Branch says GTCEu $GT, gradle.properties says $(prop gtceu_version)"
-            exit 1
-          fi
-
-          # one release per version: a second push to the same branch must not upload again
-          if git ls-remote --exit-code --tags origin "refs/tags/v$FULL" >/dev/null; then
-            echo "::error::Tag v$FULL already exists. Use a new release branch to publish a new version."
+            echo "::error::Tag says GTCEu $GT, gradle.properties says $(prop gtceu_version)"
             exit 1
           fi
 
@@ -57,9 +73,11 @@ jobs:
             echo "mc=$MC"
             echo "gt=$GT"
             echo "version=$VERSION"
-            echo "full=$FULL"
+            echo "tag=$tag"
+            echo "prerelease=$PRERELEASE"
+            echo "commit=$(git rev-parse HEAD)"
           } >> "$GITHUB_OUTPUT"
-          echo "Building $FULL"
+          echo "Building $tag"
 
       - name: Collect changelog
         id: changelog
@@ -67,8 +85,14 @@ jobs:
         env:
           REPO_URL: https://github.com/${{ github.repository }}
         run: |
-          # every non-merge commit since the previous release of this Minecraft/GTCEu pair, oldest first
-          PREV=$(git describe --tags --abbrev=0 --match "vmc${{ steps.meta.outputs.mc }}-gt${{ steps.meta.outputs.gt }}-*" --exclude "*-dev.*" HEAD 2>/dev/null || true)
+          # Stable releases use the previous stable tag. Dev releases also consider dev tags.
+          EXCLUDES=(--exclude "${{ steps.meta.outputs.tag }}")
+          if [[ "${{ steps.meta.outputs.prerelease }}" == false ]]; then
+            EXCLUDES+=(--exclude 'v*-dev.*/*' --exclude 'vmc*-dev.*')
+          fi
+          PREV=$(git describe --tags --abbrev=0 "${EXCLUDES[@]}" \
+            --match "v*/mc${{ steps.meta.outputs.mc }}-gt${{ steps.meta.outputs.gt }}" \
+            --match "vmc${{ steps.meta.outputs.mc }}-gt${{ steps.meta.outputs.gt }}-*" HEAD 2>/dev/null || true)
           COMMITS=$(git log --reverse --no-merges --format="- %s ([%h]($REPO_URL/commit/%H))" "${PREV:+$PREV..}HEAD")
           [[ -z "$COMMITS" ]] && COMMITS="- No changes"
           echo "$COMMITS"
@@ -89,7 +113,7 @@ jobs:
         uses: gradle/actions/setup-gradle@v6
 
       - name: Build mod
-        # -Pmod_version overrides gradle.properties, so the jar name and mods.toml version follow the branch
+          # Keep the JAR and mods.toml versions in sync with the tag.
         run: chmod +x ./gradlew && ./gradlew build -Pmod_version=${{ steps.meta.outputs.version }}
 
       - name: Locate mod JAR
@@ -113,13 +137,19 @@ jobs:
       - name: Create GitHub Release
         uses: softprops/action-gh-release@v3
         with:
-          tag_name: v${{ steps.meta.outputs.full }}
+          # GitHub requires Workflows: write when the release target changes workflow
+          # files relative to the default branch. The built-in token cannot grant it.
+          token: ${{ secrets.RELEASE_TOKEN || github.token }}
+          tag_name: ${{ steps.meta.outputs.tag }}
           name: GTM Powerlines ${{ steps.meta.outputs.version }} (MC ${{ steps.meta.outputs.mc }}, GTCEu ${{ steps.meta.outputs.gt }})
-          target_commitish: ${{ github.sha }}
+          target_commitish: ${{ steps.meta.outputs.commit }}
+          prerelease: ${{ steps.meta.outputs.prerelease }}
+          make_latest: ${{ steps.meta.outputs.prerelease == 'true' && 'false' || 'legacy' }}
           body: ${{ steps.changelog.outputs.text }}
           files: ${{ steps.jar.outputs.path }}
 
       - name: Upload to CurseForge and Modrinth
+        if: github.event_name == 'push' && steps.meta.outputs.prerelease == 'false'
         uses: Kir-Antipov/mc-publish@v3.3
         with:
           curseforge-id: ${{ secrets.CURSEFORGE_PROJECT_ID }}
@@ -128,7 +158,7 @@ jobs:
           modrinth-token: ${{ secrets.MODRINTH_API_TOKEN }}
           files: ${{ steps.jar.outputs.path }}
           name: GTM Powerlines ${{ steps.meta.outputs.version }}
-          version: ${{ steps.meta.outputs.full }}
+          version: mc${{ steps.meta.outputs.mc }}-gt${{ steps.meta.outputs.gt }}-${{ steps.meta.outputs.version }}
           version-type: release
           changelog: ${{ steps.changelog.outputs.text }}
           loaders: forge
