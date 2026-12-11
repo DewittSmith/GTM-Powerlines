@@ -154,8 +154,9 @@ public class MultimeterItem extends Item {
                 .withStyle(ChatFormatting.GRAY));
         var tag = stack.getTagElement(TAG_POS);
         if (tag != null) {
+            var coordinates = Component.literal(formatPos(NbtUtils.readBlockPos(tag))).withStyle(ChatFormatting.WHITE);
             tooltip.add(Component.translatable("tooltip.gtm_powerlines.multimeter.selected",
-                    formatPos(NbtUtils.readBlockPos(tag))).withStyle(ChatFormatting.YELLOW));
+                    coordinates).withStyle(ChatFormatting.GRAY));
         }
     }
 

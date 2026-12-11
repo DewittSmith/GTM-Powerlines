@@ -54,6 +54,8 @@
   "message.gtm_powerlines.multimeter.selected": "First insulator selected (%1$s), use on a second one",
   "message.gtm_powerlines.multimeter.cleared": "Multimeter selection cleared",
   "message.gtm_powerlines.multimeter.not_connected": "These insulators are not connected",
+  "tooltip.gtm_powerlines.insulator": "Use cables to connect",
+  "tooltip.gtm_powerlines.powerline_transformer": "Long distance power transmission!",
   "tooltip.gtm_powerlines.multimeter.usage": "Use on two insulators to measure the line between them",
   "tooltip.gtm_powerlines.multimeter.selected": "Selected: %1$s",
   "gtm_powerlines.top.wire_length": "Length: "

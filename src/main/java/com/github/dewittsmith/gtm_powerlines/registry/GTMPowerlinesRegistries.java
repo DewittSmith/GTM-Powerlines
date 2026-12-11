@@ -14,7 +14,9 @@ import com.gregtechceu.gtceu.common.data.GTMachines;
 import com.gregtechceu.gtceu.common.data.GTMaterials;
 import com.gregtechceu.gtceu.data.recipe.CustomTags;
 
+import net.minecraft.ChatFormatting;
 import net.minecraft.core.Direction;
+import net.minecraft.network.chat.Component;
 import net.minecraft.tags.BlockTags;
 import net.minecraft.tags.TagKey;
 import net.minecraft.world.level.block.Block;
@@ -71,6 +73,8 @@ public class GTMPowerlinesRegistries {
             .rotationState(RotationState.NON_Y_AXIS)
             .recipeType(GTRegistries.RECIPE_TYPES.get(GTMPowerlines.TRANSFORMER_RECIPE_TYPE_ID))
             .noRecipeModifier()
+            .tooltips(Component.translatable("tooltip.gtm_powerlines.powerline_transformer")
+                    .withStyle(ChatFormatting.WHITE))
             .appearanceBlock(CASING_STEEL_SOLID)
             .pattern(definition -> FactoryBlockPattern.start()
                     .aisle("RCXCR", "RCXCR", "RCXCR", "I###I")
