@@ -1,0 +1,6 @@
+{
+  "transformer_buzz": {
+    "subtitle": "gtm_powerlines.subtitle.transformer_buzz",
+    "sounds": ["gtm_powerlines:transformer_buzz"]
+  }
+}

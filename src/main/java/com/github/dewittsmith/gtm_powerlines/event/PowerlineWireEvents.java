@@ -2,15 +2,20 @@ package com.github.dewittsmith.gtm_powerlines.event;
 
 import com.gregtechceu.gtceu.api.GTValues;
 
+import net.minecraft.core.BlockPos;
 import net.minecraft.network.chat.Component;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.sounds.SoundSource;
 import net.minecraft.util.Mth;
 import net.minecraft.world.InteractionResult;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.BlockItem;
+import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.context.BlockPlaceContext;
+import net.minecraft.world.level.Level;
+import net.minecraft.world.level.block.Block;
 import net.minecraftforge.event.TickEvent;
 import net.minecraftforge.event.entity.player.PlayerInteractEvent;
 import net.minecraftforge.eventbus.api.SubscribeEvent;
@@ -78,6 +83,7 @@ public class PowerlineWireEvents {
             }
 
             WireAttachment.set(held, level, pos);
+            playCablePlacementSound(level, pos, player, held.getItem());
             message(player, "message.gtm_powerlines.wire.attached_click_another");
         } else if (!attach.dimension().equals(level.dimension())) {
             message(player, "message.gtm_powerlines.wire.start_other_dimension");
@@ -153,6 +159,7 @@ public class PowerlineWireEvents {
             }
 
             WireAttachment.set(held, level, pos);
+            playCablePlacementSound(level, pos, player, wireItem);
             message(player, "message.gtm_powerlines.wire.attached_click_another");
             return true;
         }
@@ -194,6 +201,7 @@ public class PowerlineWireEvents {
                 ItemUtils.consume(player, held, count);
 
                 if (!held.isEmpty()) WireAttachment.set(held, level, pos);
+                playCablePlacementSound(level, pos, player, wireItem);
                 message(player, "message.gtm_powerlines.wire.connected");
                 return true;
             }
@@ -217,6 +225,13 @@ public class PowerlineWireEvents {
         if (!event.getLevel().isClientSide()) cancelSelection(player, held);
         event.setCanceled(true);
         event.setCancellationResult(InteractionResult.SUCCESS);
+    }
+
+    private static void playCablePlacementSound(Level level, BlockPos pos, Player player, Item cableItem) {
+        var state = Block.byItem(cableItem).defaultBlockState();
+        var sound = state.getSoundType(level, pos, player);
+        level.playSound(null, pos, sound.getPlaceSound(), SoundSource.BLOCKS,
+                (sound.getVolume() + 1.0F) / 2.0F, sound.getPitch() * 0.8F);
     }
 
     private static void cancelSelection(Player player, ItemStack stack) {

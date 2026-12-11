@@ -3,6 +3,7 @@
   "block.gtm_powerlines.insulator": "Insulator",
   "block.gtm_powerlines.powerline_transformer": "Powerline Transformer",
   "item.gtm_powerlines.multimeter": "Multimeter",
+  "gtm_powerlines.subtitle.transformer_buzz": "Transformer buzzes",
   "config.screen.gtm_powerlines": "GTM Powerlines Config",
   "config.gtm_powerlines.option.energy": "Energy",
   "config.gtm_powerlines.option.lowestCoilEfficiency": "Lowest coil efficiency",
