@@ -42,6 +42,7 @@ import java.util.*;
 import javax.annotation.Nullable;
 
 import static com.github.dewittsmith.gtm_powerlines.registry.GTMPowerlinesRegistries.INSULATOR;
+import static com.gregtechceu.gtceu.utils.FormattingUtil.DECIMAL_FORMAT_1F;
 
 public class PowerlineTransformerMachine extends WorkableMultiblockMachine
                                          implements IFancyUIMachine, IDisplayUIMachine, ITieredMachine {
@@ -333,7 +334,34 @@ public class PowerlineTransformerMachine extends WorkableMultiblockMachine
         MultiblockDisplayText.builder(textList, isFormed())
                 .setWorkingStatus(logic.isWorkingEnabled(), logic.isActive())
                 .addWorkingStatusLine();
-        getDefinition().getAdditionalDisplay().accept(this, textList);
+        if (isFormed()) {
+            var amperage = getCurrentAmperage();
+            var tierName = GTValues.VNF[getTier()];
+            var voltageLine = Component.translatable("gtceu.top.cable_voltage");
+            if (amperage > 0) voltageLine.append(tierName).append(" / ");
+            textList.add(voltageLine.append(tierName));
+
+            var amperageLine = Component.translatable("gtceu.top.cable_amperage");
+            if (amperage > 0) amperageLine.append(DECIMAL_FORMAT_1F.format(amperage) + "A / ");
+            textList.add(amperageLine.append(DECIMAL_FORMAT_1F.format(Math.ceil(getLineAmperage())) + "A"));
+            textList.add(Component.translatable("multiblock.gtm_powerlines.powerline_transformer.powerline_efficiency",
+                    Mth.floor(100 * CoilEfficiency.of(getCoilType()))));
+
+            textList.add(Component.translatable("multiblock.gtm_powerlines.powerline_transformer.mode")
+                    .append(Component.translatable(getIO().tooltip)));
+
+            if (isInput()) {
+                textList.add(Component.translatable("multiblock.gtm_powerlines.powerline_transformer.energy_output",
+                        getEnergyOutputPerSec() / 20));
+                textList.add(Component.translatable("multiblock.gtm_powerlines.powerline_transformer.network_output",
+                        getNetworkOutputPerSec() / 20));
+                textList.add(Component.translatable("multiblock.gtm_powerlines.powerline_transformer.energy_loss",
+                        (getEnergyOutputPerSec() - getNetworkOutputPerSec()) / 20));
+            } else {
+                textList.add(Component.translatable("multiblock.gtm_powerlines.powerline_transformer.energy_input",
+                        getEnergyInput()));
+            }
+        }
         IDisplayUIMachine.super.addDisplayText(textList);
     }
 

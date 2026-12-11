@@ -15,10 +15,8 @@ import com.gregtechceu.gtceu.common.data.GTMaterials;
 import com.gregtechceu.gtceu.data.recipe.CustomTags;
 
 import net.minecraft.core.Direction;
-import net.minecraft.network.chat.Component;
 import net.minecraft.tags.BlockTags;
 import net.minecraft.tags.TagKey;
-import net.minecraft.util.Mth;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.SoundType;
@@ -28,7 +26,6 @@ import com.github.dewittsmith.gtm_powerlines.block.PowerlineInsulatorBlock;
 import com.github.dewittsmith.gtm_powerlines.blockentity.PowerlineInsulatorBlockEntity;
 import com.github.dewittsmith.gtm_powerlines.item.MultimeterItem;
 import com.github.dewittsmith.gtm_powerlines.machines.PowerlineTransformerMachine;
-import com.github.dewittsmith.gtm_powerlines.util.CoilEfficiency;
 import com.github.dewittsmith.gtm_powerlines.util.PowerlinePredicates;
 import com.tterrag.registrate.util.entry.BlockEntityEntry;
 import com.tterrag.registrate.util.entry.BlockEntry;
@@ -42,7 +39,6 @@ import static com.github.dewittsmith.gtm_powerlines.GTMPowerlines.POWERLINE_CREA
 import static com.github.dewittsmith.gtm_powerlines.GTMPowerlines.POWERLINE_REGISTRATE;
 import static com.gregtechceu.gtceu.api.pattern.Predicates.*;
 import static com.gregtechceu.gtceu.common.data.GTBlocks.*;
-import static com.gregtechceu.gtceu.utils.FormattingUtil.DECIMAL_FORMAT_1F;
 
 public class GTMPowerlinesRegistries {
 
@@ -124,46 +120,6 @@ public class GTMPowerlinesRegistries {
             .workableCasingModel(
                     GTCEu.id("block/casings/solid/machine_casing_solid_steel"),
                     GTMPowerlines.id("block/multiblock/powerline_transformer"))
-            .additionalDisplay((controller, components) -> {
-                if (!(controller instanceof PowerlineTransformerMachine transformerMachine) ||
-                        !transformerMachine.isFormed()) {
-                    return;
-                }
-
-                var amperage = transformerMachine.getCurrentAmperage();
-                var voltageLine = Component.translatable("gtceu.top.cable_voltage");
-                if (amperage > 0) voltageLine.append(GTValues.VNF[transformerMachine.getTier()]).append(" / ");
-                voltageLine.append(GTValues.VNF[transformerMachine.getTier()]);
-                components.add(voltageLine);
-
-                var amperageLine = Component.translatable("gtceu.top.cable_amperage");
-                if (amperage > 0) amperageLine.append(DECIMAL_FORMAT_1F.format(amperage) + "A / ");
-                amperageLine.append(DECIMAL_FORMAT_1F.format(Math.ceil(transformerMachine.getLineAmperage())) + "A");
-                components.add(amperageLine);
-                components.add(
-                        Component.translatable("multiblock.gtm_powerlines.powerline_transformer.powerline_efficiency",
-                                Mth.floor(100 * CoilEfficiency.of(transformerMachine.getCoilType()))));
-
-                components.add(Component.translatable("multiblock.gtm_powerlines.powerline_transformer.mode")
-                        .append(Component.translatable(transformerMachine.getIO().tooltip)));
-
-                if (transformerMachine.isInput()) {
-                    components
-                            .add(Component.translatable("multiblock.gtm_powerlines.powerline_transformer.energy_output",
-                                    transformerMachine.getEnergyOutputPerSec() / 20));
-                    components.add(
-                            Component.translatable("multiblock.gtm_powerlines.powerline_transformer.network_output",
-                                    transformerMachine.getNetworkOutputPerSec() / 20));
-                    components.add(Component.translatable("multiblock.gtm_powerlines.powerline_transformer.energy_loss",
-                            (transformerMachine.getEnergyOutputPerSec() - transformerMachine.getNetworkOutputPerSec()) /
-                                    20));
-                } else {
-                    components
-                            .add(Component.translatable("multiblock.gtm_powerlines.powerline_transformer.energy_input",
-                                    transformerMachine.getEnergyInput()));
-                }
-
-            })
             .register();
 
     public static void init() {}
